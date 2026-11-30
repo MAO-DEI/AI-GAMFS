@@ -20,6 +20,7 @@ import requests
 from utils.datasets import classify, require_netcdf4, validate_file
 
 NETCDF_LOCK = threading.Lock()
+PROGRESS_INTERVAL = 5.0
 AER = "BCEXTTAU BCSMASS DUEXTTAU DUSMASS OCEXTTAU OCSMASS SO4SMASS SSEXTTAU SSSMASS SUEXTTAU TOTEXTTAU TOTSCATAU".split()
 
 
@@ -130,6 +131,18 @@ def ready_samples(files,mapping):
     return ready-{m["sample_id"] for m in mapping if files[m["file_id"]]["verification_status"]!="verified"}
 
 
+def print_progress(name, downloaded, total, speed):
+    amount = f"{downloaded / (1 << 20):.2f} MiB"
+    if total > 0:
+        ratio = min(downloaded / total, 1)
+        filled = int(20 * ratio)
+        bar = "#" * filled + "-" * (20 - filled)
+        amount = f"[{bar}] {int(100 * ratio):3d}%  {amount} / {total / (1 << 20):.2f} MiB"
+    else:
+        amount += " / unknown total"
+    print(f"[DOWNLOAD] {name}  {amount}  {speed / (1 << 20):.2f} MiB/s", flush=True)
+
+
 def execute(a,rows,files,mapping,freeze, *, report=None, preflight_remote=False):
     from p1b import csvout
     folder=a.manifest_dir
@@ -163,6 +176,7 @@ def execute(a,rows,files,mapping,freeze, *, report=None, preflight_remote=False)
             if not a.verify_only and not a.check_remote and r["verification_status"]=="verified":
                 return
             try:
+                print(f"[VERIFY] {name} (local)", flush=True)
                 digest=verify(path,name)
                 if r["sha256"] and digest!=r["sha256"]:
                     raise ValueError("stored SHA-256 mismatch")
@@ -181,6 +195,7 @@ def execute(a,rows,files,mapping,freeze, *, report=None, preflight_remote=False)
             session.trust_env=False
             url=r["remote_url"]
             headers={"Accept-Encoding":"identity"}
+            print(f"[HEAD] {name} (checking remote metadata)", flush=True)
             with request(session,"HEAD",url,a.timeout,headers) as head:
                 size=int(head.headers.get("Content-Length",0))
                 tag=head.headers.get("ETag","")
@@ -200,6 +215,7 @@ def execute(a,rows,files,mapping,freeze, *, report=None, preflight_remote=False)
                 headers["If-Range"]=tag
             if shutil.disk_usage(path.parent).free < (size or int(r["expected_size_bytes"]))-offset:
                 raise OSError("insufficient disk space")
+            print(f"[GET] {name} (waiting for response)", flush=True)
             with request(session,"GET",url,a.timeout,headers) as response:
                 if response.status_code==206:
                     if not offset or response.headers.get("Content-Range")!=f"bytes {offset}-{size-1}/{size}" or response.headers.get("ETag")!=tag:
@@ -212,20 +228,27 @@ def execute(a,rows,files,mapping,freeze, *, report=None, preflight_remote=False)
                     raise ValueError("unexpected transfer status")
                 checksum=response.headers.get("Content-MD5") if not offset else None
                 start=time.time()
+                started=time.monotonic()
+                next_update=started+PROGRESS_INTERVAL
                 count=0
+                print_progress(name, offset, size, 0)
                 with part.open("ab" if offset else "wb") as out:
                     meta.write_text(response.headers.get("ETag",""))
                     for chunk in response.iter_content(1<<20):
                         out.write(chunk)
                         count+=len(chunk)
-                        if count%(64<<20)==0:
-                            print(name,offset+count,size,flush=True)
-                elapsed=time.time()-start
+                        now=time.monotonic()
+                        if now>=next_update and (not size or offset+count<size):
+                            print_progress(name, offset+count, size, count/max(.000001,now-started))
+                            next_update=now+PROGRESS_INTERVAL
+                elapsed=time.monotonic()-started
+                print_progress(name, offset+count, size, count/max(.000001,elapsed))
                 benchmarks.append(dict(filename=name,file_size=part.stat().st_size,transferred=count,
                     start_utc=datetime.fromtimestamp(start,timezone.utc).isoformat(),end_utc=datetime.now(timezone.utc).isoformat(),
                     elapsed_seconds=elapsed,bytes_per_second=count/max(.000001,elapsed),resumed=bool(offset),retry_count=r["retry_count"]))
             if size and part.stat().st_size!=size:
                 raise ValueError("length mismatch")
+            print(f"[VERIFY] {name} (downloaded)", flush=True)
             if checksum:
                 import base64
                 md5=hashlib.md5()
@@ -241,6 +264,7 @@ def execute(a,rows,files,mapping,freeze, *, report=None, preflight_remote=False)
             part.replace(path)
             meta.unlink(missing_ok=True)
             r.update(actual_size_bytes=path.stat().st_size,sha256=digest,verified_mtime_ns=str(path.stat().st_mtime_ns),provider_checksum="Content-MD5:"+checksum if checksum else "",local_status="present",verification_status="verified",download_status="complete",error_message="")
+            print(f"[SAVED] {name}", flush=True)
     def attempt(name, probe=False):
         for retry in range((a.max_retries if a.download or a.check_remote else 0)+1):
             try:
@@ -256,8 +280,11 @@ def execute(a,rows,files,mapping,freeze, *, report=None, preflight_remote=False)
                 if getattr(exc,"code",None) in (401,403,404,410):
                     break
                 if retry<a.max_retries and (a.download or a.check_remote):
-                    time.sleep(retry_delay(exc,retry))
+                    delay=retry_delay(exc,retry)
+                    print(f"[RETRY] {name} in {delay:.1f}s ({msg})", flush=True)
+                    time.sleep(delay)
         files[name]["download_status"]="failed"
+        print(f"[FAILED] {name} ({files[name]['error_message']})", flush=True)
         failed.append(name)
 
     def save():
@@ -267,11 +294,13 @@ def execute(a,rows,files,mapping,freeze, *, report=None, preflight_remote=False)
 
     if a.download:
         a.data_dir.mkdir(parents=True,exist_ok=True)
+        print(f"[PREPARE] {len(names)} files selected for {a.stage}", flush=True)
         for name in names:
             row=files[name]
             path=Path(row["local_path"])
             if path.exists() and row["verification_status"]!="verified":
                 try:
+                    print(f"[VERIFY] {name} (local)", flush=True)
                     digest=verify(path,name)
                     if row["sha256"] and row["sha256"]!=digest:
                         raise ValueError("stored SHA-256 mismatch")

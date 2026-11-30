@@ -14,7 +14,7 @@ from utils.datasets import PRODUCTS
 
 
 ROOT = Path(__file__).resolve().parent
-SOURCE = ROOT / "results/P1A_multi_init_residual_characterization/scientific_audit/p1b_candidate_dates.csv"
+SOURCE = ROOT / "data/p1b_candidate_dates.csv"
 OUTPUT = ROOT / "results/P1B_multiseason_residual_dataset/staged_download"
 SEASONS = ("SON", "DJF", "MAM", "JJA")
 STAGES = tuple(f"S{i}" for i in range(8))

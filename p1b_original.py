@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 from pathlib import Path
 import shutil
+from urllib.parse import urlsplit
 
 from download_data import DATA_ROOT, merra_stream
 from p1b import atomic_json, catalog, csvout
@@ -189,6 +190,7 @@ def main():
     parser.add_argument("--max-retries", type=int, default=3)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--proxy", metavar="URL", help="HTTP(S) proxy for NASA archive and Earthdata requests")
     parser.add_argument("--allow-test", action="store_true",
                         help="Authorize S7 network access to held-out test archive files")
     modes = parser.add_mutually_exclusive_group()
@@ -196,6 +198,13 @@ def main():
         modes.add_argument("--"+mode, action="store_true")
     parser.set_defaults(dataset="all", split="all")
     args = parser.parse_args()
+    if args.proxy:
+        try:
+            proxy = urlsplit(args.proxy)
+            if proxy.scheme not in ("http", "https") or not proxy.hostname or proxy.port == 0:
+                raise ValueError
+        except ValueError:
+            parser.error("--proxy requires an HTTP(S) proxy URL, for example http://127.0.0.1:17890")
     if args.stage=="S7" and (args.download or args.check_remote) and not args.allow_test:
         parser.error("S7 archive access requires explicit --allow-test")
     if args.workers < 1 or args.timeout < 1 or args.max_retries < 0 or (args.limit is not None and args.limit < 1):

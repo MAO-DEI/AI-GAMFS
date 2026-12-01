@@ -193,6 +193,9 @@ def execute(a,rows,files,mapping,freeze, *, report=None, preflight_remote=False)
             return
         with requests.Session() as session:
             session.trust_env=False
+            proxy = getattr(a, "proxy", None)
+            if proxy:
+                session.proxies["https"] = proxy
             url=r["remote_url"]
             headers={"Accept-Encoding":"identity"}
             print(f"[HEAD] {name} (checking remote metadata)", flush=True)

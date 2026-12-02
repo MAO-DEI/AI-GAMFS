@@ -2,6 +2,7 @@
 import argparse
 import csv
 import logging
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -187,11 +188,6 @@ def run(args, report):
     (args.run / "p1b_split_manifest.csv").write_text(dates.to_csv(index=False), encoding="utf-8")
     report["checks"]["original_catalog"] = "PASS"
     check_download(args, report)
-    require(sys.platform.startswith("linux"), "S0 frozen-model inference requires the Linux GPU server")
-    import torch
-
-    device = torch.device(args.device)
-    require(device.type == "cuda" and torch.cuda.is_available(), "CUDA device unavailable")
     cfg = config_for(args)
     cfg["forecast"]["comparison_paths"] = COMPARISONS
     stamp = utc(STAMP)
@@ -203,10 +199,22 @@ def run(args, report):
             and validation["nonfinite_initial"] == 0, "Original preprocessing failed S0 54-channel inspection")
     report["checks"]["original_preprocessing"] = "PASS"
     env = environment(ROOT)
+    report["environment"] = env
+    require(sys.platform.startswith("linux"), "S0 frozen-model inference requires the Linux GPU server")
+    import torch
+
+    device = torch.device(args.device)
+    report["cuda_probe"] = dict(torch_version=torch.__version__, compiled_cuda=torch.version.cuda,
+                                cuda_available=torch.cuda.is_available(), device_count=torch.cuda.device_count(),
+                                cuda_visible_devices=os.environ.get("CUDA_VISIBLE_DEVICES"),
+                                requested_device=str(device))
+    require(device.type == "cuda", "S0 frozen-model inference requires --device cuda:N")
+    require(torch.version.cuda is not None, "Installed PyTorch build has no CUDA support")
+    require(report["cuda_probe"]["cuda_available"],
+            "PyTorch was built with CUDA but cannot access a CUDA device in this container")
     gpu = torch.cuda.get_device_properties(device)
     env["execution"] = dict(device=str(device), gpu=gpu.name, capability=[gpu.major, gpu.minor],
                             cuda_runtime=torch.version.cuda, cudnn=torch.backends.cudnn.version())
-    report["environment"] = env
     report["checks"]["forecast"] = "FAIL"
     torch.cuda.reset_peak_memory_stats(device)
     try:
@@ -265,7 +273,7 @@ def main():
             seconds = report["stage_status"].get(phase, {}).get("seconds")
             if seconds is not None:
                 lines.append(f"- {phase} 阶段耗时：{seconds:.3f} s")
-        for key in ("raw_storage", "derived_storage", "gpu_memory"):
+        for key in ("raw_storage", "derived_storage", "cuda_probe", "gpu_memory"):
             if key in report:
                 summary = {k:v for k,v in report[key].items() if k!="files"}
                 lines.append(f"- {key}：`{summary}`")

@@ -15,8 +15,6 @@ def markdown(frame):
         return f"{value:.5g}" if isinstance(value, float) else str(value)
 
     names = list(map(str, frame.columns))
-    scale = summary.query("split == 'expanding' and method.str.startswith('coarse_')", engine="python")[
-        ["target", "method", "between_bin_energy_fraction"]]
     lines = ["| " + " | ".join(names) + " |", "| " + " | ".join(["---"] * len(names)) + " |"]
     lines += ["| " + " | ".join(map(cell, row)) + " |" for row in frame.itertuples(index=False, name=None)]
     return "\n".join(lines)
@@ -39,6 +37,8 @@ def summarize(out):
     grouped = joined.groupby(keys, sort=True)
     summary = grouped.size().rename("dates").to_frame().join(grouped[columns].mean()).reset_index()
     summary.to_csv(out / "method_summary.csv", index=False)
+    is_coarse = summary["split"].eq("expanding") & summary["method"].str.startswith("coarse_")
+    scale = summary.loc[is_coarse, ["target", "method", "between_bin_energy_fraction"]]
     daily = joined.query("split == 'expanding' and method == 'eof_r2'")
     rel = daily.pivot(index="init_time", columns="target", values="rrmse").reindex(columns=AOD_TARGETS)
     if len(rel) != 4 or rel.isna().any().any():

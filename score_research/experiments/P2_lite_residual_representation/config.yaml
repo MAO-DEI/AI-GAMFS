@@ -1,0 +1,11 @@
+variable: AOD
+lead_hours: 12
+path: "12"
+first_init: "2024-09-02T22:30:00Z"
+days: 8
+initial_training_days: 4
+evaluation_ranks: [0, 1, 2]
+coarse_grids: [[2, 4], [4, 8], [8, 16]]
+tail_fractions: [0.001, 0.01, 0.05]
+gram_chunk: 8192
+figure_dpi: 400

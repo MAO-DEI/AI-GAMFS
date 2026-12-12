@@ -30,8 +30,8 @@ def config_for(args):
     return cfg
 
 
-def inspect_all(root, run, cfg, dates):
-    result = inspect(root, run, cfg, list(map(utc, dates.init_time)))
+def inspect_all(root, run, cfg, dates, *, include_extra=True):
+    result = inspect(root, run, cfg, list(map(utc, dates.init_time)), include_extra=include_extra)
     manifest = pd.read_csv(run / "data_manifest.csv", keep_default_na=False)
     metadata = dates.set_index("init_time")
     products = {p.name: p for p in PRODUCTS}
@@ -180,11 +180,15 @@ def main():
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--batch", type=int, choices=(48, 96, 192), default=192)
     parser.add_argument("--init", action="append")
+    parser.add_argument("--inspect-selected", action="store_true",
+                        help="Inspect only dates selected by --init; replaces the validation receipt")
     parser.add_argument("--hash-sources", action="store_true")
     parser.add_argument("--refresh-forecast", action="store_true")
     parser.add_argument("--include-test-diagnostics", action="store_true",
                         help="Include test diagnostics after freezing and releasing P2")
     args = parser.parse_args()
+    if args.inspect_selected and (not args.init or args.phase not in ("inspect", "all")):
+        parser.error("--inspect-selected requires --init and inspect or all")
     args.resume, args.p0_cache = True, None
     run, root = args.run.resolve(), args.root.resolve()
     phases = ("inspect", "forecast", "build", "analyze", "aggregate", "report") if args.phase == "all" else (args.phase,)
@@ -220,7 +224,8 @@ def main():
         available = {x["init_time"] for x in check.get("initializations", []) if x["status"] == "passed"}
         for phase in phases:
             if phase == "inspect":
-                available = inspect_all(root, run, cfg, dates)
+                available = inspect_all(root, run, cfg, selected if args.inspect_selected else dates,
+                                        include_extra=not args.inspect_selected)
                 continue
             if phase == "forecast":
                 if not available:

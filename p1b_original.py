@@ -157,6 +157,12 @@ def report_catalog(args, rows, files, mapping):
 
 def run(args):
     rows = read_candidates(args.candidates)
+    sample_ids = None
+    if args.block:
+        selected = [r for r in rows if r["block_start"] == args.block and r["stage_first_required"] == "S2"]
+        if args.stage != "S2" or len(selected) != 8 or args.limit is not None:
+            raise ValueError("--block requires one original eight-day S2 block, --stage S2, and no --limit")
+        sample_ids = {r["sample_id"] for r in selected}
     files, mapping = catalog(rows, args.data_dir)
     source_record = args.manifest_dir / "original_catalog.json"
     identity = {"sha256": hashlib.sha256(args.candidates.read_bytes()).hexdigest(),
@@ -173,14 +179,18 @@ def run(args):
     csvout(args.manifest_dir, "p1b_sample_file_mapping", mapping)
     try:
         execute(args, rows, files, mapping, lambda _: None,
-                report=lambda: report_catalog(args, rows, files, mapping), preflight_remote=True)
+                report=lambda: report_catalog(args, rows, files, mapping), preflight_remote=True, sample_ids=sample_ids)
     finally:
+        if sample_ids is not None:
+            ids = {link["file_id"] for link in mapping if link["sample_id"] in sample_ids}
+            csvout(args.manifest_dir, f"s2_{args.block}_files", [files[name] for name in sorted(ids)])
         print(report_catalog(args, rows, files, mapping), flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stage", choices=STAGES, default="S0")
+    parser.add_argument("--block", help="Select one new S2 weather block by its start date")
     parser.add_argument("--candidates", type=Path, default=SOURCE)
     parser.add_argument("--data-dir", type=Path, default=DATA_ROOT)
     parser.add_argument("--manifest-dir", type=Path, default=OUTPUT)

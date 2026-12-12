@@ -50,7 +50,7 @@ def write_rows(path, rows):
     atomic_text(path, pd.DataFrame(rows).to_csv(index=False))
 
 
-def inspect(root, run, config, times):
+def inspect(root, run, config, times, *, include_extra=True):
     manifest, dates = [], []
     inputs_root = root / config["data"]["input_dir"]
     refs_root = root / config["data"]["reference_dir"]
@@ -144,7 +144,7 @@ def inspect(root, run, config, times):
             entry["error"] = str(error)
         dates.append(entry)
 
-    for product in PRODUCTS:
+    for product in PRODUCTS if include_extra else ():
         base = refs_root if product.merra_host else inputs_root
         for path in sorted({p.resolve() for folder in (base, base / product.directory) for p in folder.glob("*") if p.is_file()}):
             item = classify(path.name)

@@ -143,7 +143,7 @@ def print_progress(name, downloaded, total, speed):
     print(f"[DOWNLOAD] {name}  {amount}  {speed / (1 << 20):.2f} MiB/s", flush=True)
 
 
-def execute(a,rows,files,mapping,freeze, *, report=None, preflight_remote=False):
+def execute(a,rows,files,mapping,freeze, *, report=None, preflight_remote=False, sample_ids=None):
     from p1b import csvout
     folder=a.manifest_dir
     manifest=folder/"p1b_file_manifest.csv"
@@ -165,7 +165,8 @@ def execute(a,rows,files,mapping,freeze, *, report=None, preflight_remote=False)
                         r[key]=old.get(key,r[key])
                     if str(Path(r["local_path"]).stat().st_mtime_ns)!=r["verified_mtime_ns"]:
                         r["verification_status"]="unchecked"
-    chosen=[r["sample_id"] for r in rows if r["stage_first_required"]<=a.stage and a.split in ("all",r["split"])][:a.limit]
+    chosen=[r["sample_id"] for r in rows if r["stage_first_required"]<=a.stage
+            and a.split in ("all",r["split"]) and (sample_ids is None or r["sample_id"] in sample_ids)][:a.limit]
     names=sorted({m["file_id"] for m in mapping if m["sample_id"] in chosen and a.dataset in ("all",files[m["file_id"]]["dataset"])})
     benchmarks=[]
     failed=[]

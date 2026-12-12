@@ -4,7 +4,7 @@
 
 ## 服务器一次运行
 
-同步本目录。依赖现有 P1-B 的 catalog.py 和现有 P2 的 eof.py、metrics.py，以及它们依赖的 P1-A/P0 模块。服务器上若尚无这些代码，保留相同目录结构同步。沿用 ai-gamfs 环境中的 NumPy、SciPy、Pandas、PyYAML、xarray、NetCDF4 和 Matplotlib。采用 CPU 上八样本的面积加权 Gram 分解。
+同步本目录。同目录的 p2_lite_numerics.py 随实验部署，包含从正式 P2 镜像的 EOF 与指标实现。服务器仍需现有 P1-B 的 catalog.py 及其依赖的 P1-A/P0 模块。沿用 ai-gamfs 环境中的 NumPy、SciPy、Pandas、PyYAML、xarray、NetCDF4 和 Matplotlib。采用 CPU 上八样本的面积加权 Gram 分解。
 
 ~~~bash
 cd /3261005002/projects/AI-GAMFS || exit 1

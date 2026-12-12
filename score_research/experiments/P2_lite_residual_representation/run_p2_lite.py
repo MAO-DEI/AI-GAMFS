@@ -13,11 +13,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [
     str(HERE.with_name("P1B_multiseason_residual_dataset")),
-    str(HERE.with_name("P2_latent_residual_reconstruction")),
 ]
 from catalog import Dataset
-from eof import EOF, area_weights
-from metrics import TARGETS, fields, moments, ratio, top
+from p2_lite_numerics import EOF, TARGETS, area_weights, fields, moments, ratio, top
 from run_experiment import digest, environment, identity, write_json
 
 DEFAULT_S1 = ROOT / "results/P1B_multiseason_residual_dataset/s1_son_block"

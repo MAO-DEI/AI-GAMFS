@@ -1,7 +1,6 @@
 """Render English publication figures from saved P2-lite tables and arrays."""
 import argparse
 from pathlib import Path
-import sys
 
 import matplotlib
 matplotlib.use("Agg")
@@ -74,7 +73,7 @@ def maps(out, folder, dpi):
     fig.suptitle("AI-GAMFS residual EOF modes: descriptive fit")
     save(fig, folder, "03_backbone_eof_modes", dpi)
 
-    from metrics import top
+    from p2_lite_numerics import top
 
     for path in sorted((out / "reconstructions").glob("*.npz")):
         day = path.stem
@@ -152,7 +151,6 @@ def evaluation(metrics, tail, folder, dpi):
 
 
 def plot(out):
-    sys.path.insert(0, str(Path(__file__).resolve().parent.with_name("P2_latent_residual_reconstruction")))
     if not (out / "experiment_complete.json").is_file():
         raise ValueError("Missing completed experiment outputs")
     plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False,

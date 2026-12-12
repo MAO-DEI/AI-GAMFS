@@ -1,6 +1,6 @@
 # S2 三个首训块的服务器运行说明
 
-在 Linux 服务器的 Bash 执行。把本次修改同步到服务器项目，保留原候选 CSV、P1-A/P1-B/P2 代码及 S1 科学审计目录。审计至少需要 S1 的 `recompute.py`、`metrics.csv`、`paths.csv` 和历史参照表。若要在路径对照表中包含 P1-A 精确逐日值，同步其 `scientific_audit/metrics.csv` 和 `paths.csv`。S2 使用独立运行目录和下载清单。已有 S2 时将 `RUN` 指向同一运行，保持配置一致。
+在 Linux 服务器的 Bash 执行。把本次修改同步到服务器项目，保留原候选 CSV 及 P1-A/P1-B/P2 代码。同步同目录的 `s2_audit.py` 和 `s2_numerics.py`。S1 历史表只用于对照，缺少时仍可运行计划和 S2 数值验收。若要在路径对照表中包含 P1-A 精确逐日值，同步其 `scientific_audit/metrics.csv` 和 `paths.csv`。S2 使用独立运行目录和下载清单。已有 S2 时将 `RUN` 指向同一运行，保持配置一致。
 
 ## 1. 环境、空间和只读计划
 
@@ -22,10 +22,10 @@ conda activate "$ENV_NAME"
 git rev-parse HEAD
 df -h . "$RAW"
 nvidia-smi
-python -B "$AUDIT" plan --run "$RUN" --candidates "$CANDIDATES"
+python -B "$AUDIT" plan --run "$RUN" --candidates "$CANDIDATES" || exit 1
 ```
 
-计划应列出每块 8 起报、64 主路径、4 附加路径、68 预测和 816 变量组合。三块合计 24、192、12、204、2,448。计划从正式 P1-B 划分和 `p1b_original.py` 的 S2 定义交叉核对，并检查每条路径的 UTC。此步骤不写文件。默认 `RAW=temp_asm` 与原 S1 溯源复算约定一致。若数据已放在其他位置，使用服务器名称含 `temp_asm` 的实际根目录，并在同一次运行始终传入同一位置。先用实际磁盘余量与已有产物估算新增空间，三块原始数据约 47 GB，若从空目录开始还需约 21 GB 预测、残差及前缀缓存。
+计划应列出每块 8 起报、64 主路径、4 附加路径、68 预测和 816 变量组合。三块合计 24、192、12、204、2,448。计划从正式 P1-B 划分和 `p1b_original.py` 的 S2 定义交叉核对，并检查每条路径的 UTC。此步骤不写文件。默认 `RAW=temp_asm`。若数据已放在其他位置，使用实际服务器根目录，并在同一次运行始终传入同一位置。先用实际磁盘余量与已有产物估算新增空间，三块原始数据约 47 GB，若从空目录开始还需约 21 GB 预测、残差及前缀缓存。
 
 ## 2. 按块核验和补缺
 

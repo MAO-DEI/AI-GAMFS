@@ -13,8 +13,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / "results/P1B_multiseason_residual_dataset"
 S1 = BASE / "s1_son_block/scientific_analysis"
-sys.path[:0] = [str(S1), str(ROOT), str(ROOT / "score_research/experiments/P1B_multiseason_residual_dataset")]
-import recompute as s1
+sys.path[:0] = [str(ROOT), str(ROOT / "score_research/experiments/P1B_multiseason_residual_dataset")]
+import s2_numerics as s1
 from catalog import Dataset, plan
 from p1b_original import read_candidates
 from run_p1b import COMPARISONS, config_for
@@ -186,10 +186,12 @@ def science(dataset, out, dates):
         neighbors.extend(daily_rows)
         pairs.extend(paired_rows)
     tail_summary=tail_by_block(pd.DataFrame(s1.TABLE["tail"]),dates)
-    s1metrics = pd.read_csv(S1 / "metrics.csv",dtype={"path":str})
-    s1paths = pd.read_csv(S1 / "paths.csv")
     paths = path_order("S2",values,pd.DataFrame(s1.TABLE["paths"]),"metrics.csv + paths.csv")
-    paths += path_order("S1",s1metrics,s1paths,str(S1.relative_to(ROOT)))
+    s1_paths, s1_metrics = S1 / "paths.csv", S1 / "metrics.csv"
+    historical_s1_available = s1_paths.is_file() and s1_metrics.is_file()
+    if historical_s1_available:
+        paths += path_order("S1",pd.read_csv(s1_metrics,dtype={"path":str}),pd.read_csv(s1_paths),
+                            str(S1.relative_to(ROOT)))
     p1a = ROOT / "results/P1A_multi_init_residual_characterization/scientific_audit"
     if (p1a / "paths.csv").is_file() and (p1a / "metrics.csv").is_file():
         pp=pd.read_csv(p1a/"paths.csv")
@@ -224,6 +226,8 @@ def science(dataset, out, dates):
            "逐日及全部 28 日对见 aod12_daily_neighbors.csv 和 aod12_day_pairs.csv。去块均值仅作描述。",
            "", "## 尾部误差", "",tail_summary.query("fraction==0.01").to_string(index=False),
            "", "## 路径次序", "",directions.to_string(index=False),
+           ("S1 逐值见路径表。" if historical_s1_available else
+            "S1 逐值表未同步。历史 S1 审查记录首日三个焦点变量均为 9+3 较准。"),
            "", "有符号差为 RMSE(3+9) − RMSE(9+3)。S1 审查记录 P1-A 新六日各变量均为 3+9 较准。",
            "如 P1-A 原逐值表未同步，P1-A 的逐日绝对误差与差额待补。S0/S1 复跑敏感性见 S1 s0_s1_path_sensitivity.csv。",
            "每季目前一个日历块，同日起报参与多个日对。结论限于这些块。"]
